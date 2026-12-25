@@ -1,0 +1,14 @@
+# Environment secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Dependencies & build outputs
+node_modules/
+dist/
+
+# Local runtime database, receipts, logs & archives
+server/data/
+*.log
+*.zip
+.DS_Store
