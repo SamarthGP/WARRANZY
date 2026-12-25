@@ -1,0 +1,17 @@
+# .lrc/ignore — Exclude lockfiles, build outputs, secrets, and non-logic noise from AI review
+**/package-lock.json
+**/*.lock
+**/node_modules/**
+**/dist/**
+**/.env
+**/.env.*
+!**/.env.example
+**/server/data/**
+**/*.log
+**/*.zip
+MINI-PROJECT/**
+
+# Legacy standalone prototype folder & bulk stylesheet/test-bundle noise
+fetch-bills/**
+**/*.css
+login page/server/otpService.test.js

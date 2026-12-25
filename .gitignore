@@ -3,11 +3,14 @@
 .env.*
 !.env.example
 
-# Dependencies & build outputs
+# Dependencies, lockfiles & build outputs
 node_modules/
+package-lock.json
+*.lock
 dist/
 
-# Local runtime database, receipts, logs & archives
+# Nested external repo & local runtime database, receipts, logs & archives
+MINI-PROJECT/
 server/data/
 *.log
 *.zip
