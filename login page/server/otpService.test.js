@@ -34,6 +34,7 @@ import {
   evaluateWarrantyStatusClient,
   formatWarrantyDuration,
 } from '../src/utils/warranty.js';
+import { formatGoogleOAuthError } from '../src/utils/googleGsi.js';
 import {
   areWarrantiesDuplicate,
   evaluateWarrantyStatus,
@@ -3796,4 +3797,87 @@ test('Local calendar date parity, spec-unit serial filtering, invoice+orderId de
   } finally {
     await srv.close();
   }
+});
+
+test('CORS allows 5175 Developer Portal, agent complaints isolate User Portal/non-admin tokens, and origin_mismatch error is clear', async () => {
+  await withTestEnv(async () => {
+    const prevDevAdmins = process.env.DEV_ADMIN_EMAILS;
+    process.env.DEV_ADMIN_EMAILS = 'dev.admin@warranzy.test';
+
+    const dbStore = createDbStore({ memoryOnly: true });
+    const app = createApp({
+      otpService: createOtpService(),
+      mailer: { sendOtpEmail: async () => {}, sendOtpSms: async () => {} },
+      dbStore,
+    });
+
+    const srv = await startTestServer(app);
+    try {
+      // 1. CORS headers allow 5175 Developer Portal
+      const corsRes = await fetch(`${srv.baseUrl}/api/health`, {
+        headers: { Origin: 'http://localhost:5175' },
+      });
+      assert.equal(corsRes.status, 200);
+      assert.equal(corsRes.headers.get('access-control-allow-origin'), 'http://localhost:5175');
+
+      // 2. Unauthenticated request from User Portal (5173) to complaints is rejected (403)
+      const userOriginRes = await fetch(`${srv.baseUrl}/api/agent/complaints`, {
+        headers: { Origin: 'http://localhost:5173' },
+      });
+      assert.equal(userOriginRes.status, 403);
+
+      // 3. Regular non-admin Bearer token cannot access developer complaints when DEV_ADMIN_EMAILS is set
+      const regSignup = await (
+        await fetch(`${srv.baseUrl}/api/auth/signup`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fname: 'Regular',
+            lname: 'User',
+            email: 'regular.user@gmail.com',
+            countryCode: '+91',
+            phone: '9876543219',
+            password: 'StrongPassword1',
+          }),
+        })
+      ).json();
+      const nonAdminRes = await fetch(`${srv.baseUrl}/api/agent/complaints`, {
+        headers: { Authorization: `Bearer ${regSignup.token}` },
+      });
+      assert.equal(nonAdminRes.status, 403);
+
+      // 4. Listed DEV_ADMIN_EMAILS Bearer token succeeds cleanly
+      const devSignup = await (
+        await fetch(`${srv.baseUrl}/api/auth/signup`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fname: 'Dev',
+            lname: 'Admin',
+            email: 'dev.admin@warranzy.test',
+            countryCode: '+91',
+            phone: '9876543218',
+            password: 'StrongPassword1',
+          }),
+        })
+      ).json();
+      const adminRes = await fetch(`${srv.baseUrl}/api/agent/complaints`, {
+        headers: {
+          Origin: 'http://localhost:5175',
+          Authorization: `Bearer ${devSignup.token}`,
+        },
+      });
+      assert.equal(adminRes.status, 200);
+      assert.equal(adminRes.headers.get('access-control-allow-origin'), 'http://localhost:5175');
+
+      // 5. Google OAuth origin_mismatch helper gives actionable http://localhost:5173 guidance
+      const oauthMsg = formatGoogleOAuthError({ error: 'origin_mismatch' });
+      assert.match(oauthMsg, /origin mismatch/i);
+      assert.match(oauthMsg, /localhost:5173/);
+    } finally {
+      await srv.close();
+      if (prevDevAdmins === undefined) delete process.env.DEV_ADMIN_EMAILS;
+      else process.env.DEV_ADMIN_EMAILS = prevDevAdmins;
+    }
+  });
 });

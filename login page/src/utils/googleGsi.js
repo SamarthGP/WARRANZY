@@ -9,6 +9,33 @@ export function getConfiguredGoogleClientId() {
   return id;
 }
 
+export function formatGoogleOAuthError(errOrCode, fallbackMessage = 'Google authorization failed.') {
+  const code = String(errOrCode?.error || errOrCode?.type || '').toLowerCase();
+  const desc = String(errOrCode?.error_description || errOrCode?.message || '');
+  const combined = `${code} ${desc}`.toLowerCase();
+  const currentOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'http://localhost:5173';
+
+  if (
+    combined.includes('origin_mismatch') ||
+    combined.includes('idpiframe_initialization_failed') ||
+    combined.includes('redirect_uri_mismatch') ||
+    combined.includes('unauthorized_client') ||
+    combined.includes('origin is not allowed')
+  ) {
+    return `Google OAuth origin mismatch for "${currentOrigin}". Open the app at http://localhost:5173 or add "${currentOrigin}" under Google Cloud Console → Credentials → Authorized JavaScript origins.`;
+  }
+  if (combined.includes('popup_failed_to_open')) {
+    return 'Google sign-in popup was blocked by your browser. Allow popups for this site and try again.';
+  }
+  if (combined.includes('popup_closed')) {
+    return 'Google authorization window was closed before completing sign-in.';
+  }
+  return desc || errOrCode?.error || fallbackMessage;
+}
+
 /**
  * Lazily load Google Identity Services (gsi/client) once per page session.
  */
@@ -87,9 +114,7 @@ export async function requestGmailReadonlyToken(loginHint = '') {
         if (resp?.error || !resp?.access_token) {
           reject(
             new Error(
-              resp?.error_description ||
-                resp?.error ||
-                'Gmail read-only access was not granted.'
+              formatGoogleOAuthError(resp, 'Gmail read-only access was not granted.')
             )
           );
           return;
@@ -97,7 +122,11 @@ export async function requestGmailReadonlyToken(loginHint = '') {
         resolve(resp.access_token);
       },
       error_callback: (err) => {
-        reject(new Error(err?.message || 'Google authorization window closed.'));
+        reject(
+          new Error(
+            formatGoogleOAuthError(err, 'Google authorization window closed.')
+          )
+        );
       },
     });
 
@@ -132,9 +161,7 @@ export async function requestGmailSendToken(loginHint = '') {
         if (resp?.error || !resp?.access_token) {
           reject(
             new Error(
-              resp?.error_description ||
-                resp?.error ||
-                'Gmail send permission was not granted.'
+              formatGoogleOAuthError(resp, 'Gmail send permission was not granted.')
             )
           );
           return;
@@ -142,7 +169,11 @@ export async function requestGmailSendToken(loginHint = '') {
         resolve(resp.access_token);
       },
       error_callback: (err) => {
-        reject(new Error(err?.message || 'Google authorization window closed.'));
+        reject(
+          new Error(
+            formatGoogleOAuthError(err, 'Google authorization window closed.')
+          )
+        );
       },
     });
 

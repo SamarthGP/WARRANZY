@@ -1,8 +1,12 @@
 import express from 'express';
 import { getServerConfig } from '../config.js';
-import { createSessionMiddleware } from '../middleware/authMiddleware.js';
+import {
+  createSessionMiddleware,
+  extractSessionToken,
+} from '../middleware/authMiddleware.js';
 import { enrichWarranty } from '../per-bill-action/perBillService.js';
 import { resolveUserDisplayName } from '../services/claimEmailComposer.js';
+import { verifySignedToken } from '../services/tokenService.js';
 import { runWarranzyAgentChat } from '../services/warranzyAgent.js';
 
 function escapeHtml(value = '') {
@@ -104,6 +108,53 @@ export function createAgentRouter({ dbStore, agentHandler = runWarranzyAgentChat
   const router = express.Router();
   const requireSession = createSessionMiddleware();
 
+  const enforceDevInspectorAccess = (req, res, next) => {
+    const config = getServerConfig();
+    const requestOrigin = String(req.headers.origin || '').trim();
+    const userPortalOrigins = new Set([
+      config.clientOrigin,
+      'http://localhost:5173',
+      'http://127.0.0.1:5173',
+    ]);
+    const token = extractSessionToken(req, { allowQuery: true });
+
+    if (token) {
+      const check = verifySignedToken(token, {
+        hmacSecret: config.hmacSecret,
+        expectedType: 'session',
+      });
+      if (!check.valid || !check.payload?.sub) {
+        return res.status(401).json({
+          success: false,
+          code: 'INVALID_DEV_TOKEN',
+          message: check.reason || 'Invalid session token.',
+        });
+      }
+      const callerEmail = String(check.payload.sub).trim().toLowerCase();
+      if (
+        config.devAdminEmails.length > 0 &&
+        !config.devAdminEmails.includes(callerEmail)
+      ) {
+        return res.status(403).json({
+          success: false,
+          code: 'DEVELOPER_ACCESS_REQUIRED',
+          message: 'Developer portal complaints are restricted to DEV_ADMIN_EMAILS.',
+        });
+      }
+      return next();
+    }
+
+    if (requestOrigin && userPortalOrigins.has(requestOrigin)) {
+      return res.status(403).json({
+        success: false,
+        code: 'DEVELOPER_PORTAL_ISOLATION',
+        message: 'Complaints inspector is isolated to the Developer Portal.',
+      });
+    }
+
+    return next();
+  };
+
   router.post('/chat', requireSession, async (req, res) => {
     const message = String(req.body?.message || '').trim();
     const history = Array.isArray(req.body?.history) ? req.body.history : [];
@@ -178,7 +229,7 @@ export function createAgentRouter({ dbStore, agentHandler = runWarranzyAgentChat
     }
   });
 
-  router.get('/complaints', async (req, res) => {
+  router.get('/complaints', enforceDevInspectorAccess, async (req, res) => {
     const status = String(req.query?.status || '').trim();
     const userEmail = String(req.query?.userEmail || '').trim();
     const items = await dbStore.listComplaints({ status, userEmail });
@@ -190,14 +241,14 @@ export function createAgentRouter({ dbStore, agentHandler = runWarranzyAgentChat
     });
   });
 
-  router.get('/complaints-view', async (req, res) => {
+  router.get('/complaints-view', enforceDevInspectorAccess, async (req, res) => {
     const status = String(req.query?.status || '').trim();
     const items = await dbStore.listComplaints({ status });
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
     return res.status(200).send(renderComplaintsInspectorHtml(items));
   });
 
-  router.patch('/complaints/:id', async (req, res) => {
+  router.patch('/complaints/:id', enforceDevInspectorAccess, async (req, res) => {
     try {
       const updated = await dbStore.updateComplaintStatus(
         req.params.id,

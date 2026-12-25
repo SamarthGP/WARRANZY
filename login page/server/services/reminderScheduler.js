@@ -4,12 +4,11 @@ import {
   sanitizeCustomDates,
   sanitizeReminderPreferences,
 } from '../store/dbStore.js';
-import { evaluateWarrantyStatus } from '../utils/warrantyUtils.js';
+import {
+  evaluateWarrantyStatus,
+  getTodayLocalIso,
+} from '../utils/warrantyUtils.js';
 import { generateReminderEmailCopy } from './reminderCopyService.js';
-
-function isoFromUtcDate(date) {
-  return date.toISOString().slice(0, 10);
-}
 
 function addDaysToIso(isoDate, deltaDays) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoDate || '').trim());
@@ -62,7 +61,7 @@ export function findDueMilestones({
   }
 
   const { daysRemaining } = evaluateWarrantyStatus(expiryDate, now);
-  const todayIso = isoFromUtcDate(now);
+  const todayIso = getTodayLocalIso(now);
   const defaultOffsets =
     Array.isArray(config?.reminderOffsetsDays) &&
     config.reminderOffsetsDays.length > 0
@@ -139,7 +138,7 @@ export function buildScheduledPreview({
       .filter((l) => l.status === 'sent')
       .map((l) => `${l.warrantyId}::${l.milestoneKey}`)
   );
-  const todayIso = isoFromUtcDate(now);
+  const todayIso = getTodayLocalIso(now);
   const upcoming = [];
 
   const defaultOffsets =

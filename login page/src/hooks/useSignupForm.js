@@ -318,7 +318,14 @@ export function useSignupForm({ onAuthenticated } = {}) {
         });
       }
     },
-    [emailOtp.isVerified, onAuthenticated, phoneOtp.isVerified, state.fields]
+    [
+      emailOtp.isVerified,
+      emailOtp.verificationData,
+      onAuthenticated,
+      phoneOtp.isVerified,
+      phoneOtp.verificationData,
+      state.fields,
+    ]
   );
 
   const handleOAuth = useCallback(async (provider) => {

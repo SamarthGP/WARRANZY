@@ -10,6 +10,33 @@ export function getGoogleClientId() {
   return id;
 }
 
+export function formatGoogleOAuthError(errOrCode, fallbackMessage = 'Google authorization failed.') {
+  const code = String(errOrCode?.error || errOrCode?.type || '').toLowerCase();
+  const desc = String(errOrCode?.error_description || errOrCode?.message || '');
+  const combined = `${code} ${desc}`.toLowerCase();
+  const currentOrigin =
+    typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'http://localhost:5174';
+
+  if (
+    combined.includes('origin_mismatch') ||
+    combined.includes('idpiframe_initialization_failed') ||
+    combined.includes('redirect_uri_mismatch') ||
+    combined.includes('unauthorized_client') ||
+    combined.includes('origin is not allowed')
+  ) {
+    return `Google OAuth origin mismatch for "${currentOrigin}". Add "${currentOrigin}" under Google Cloud Console → Authorized JavaScript origins.`;
+  }
+  if (combined.includes('popup_failed_to_open')) {
+    return 'Google popup was blocked by your browser. Allow popups and try again.';
+  }
+  if (combined.includes('popup_closed')) {
+    return 'Google popup closed before authorization completed.';
+  }
+  return desc || errOrCode?.error || fallbackMessage;
+}
+
 function loadGsiScript() {
   if (window.google?.accounts?.oauth2) {
     return Promise.resolve(window.google);
@@ -67,9 +94,7 @@ export async function requestGmailReadonlyToken() {
         if (resp.error || !resp.access_token) {
           reject(
             new Error(
-              resp.error_description ||
-                resp.error ||
-                'Gmail authorization was cancelled.'
+              formatGoogleOAuthError(resp, 'Gmail authorization was cancelled.')
             )
           );
           return;
@@ -77,7 +102,11 @@ export async function requestGmailReadonlyToken() {
         resolve(resp.access_token);
       },
       error_callback: (err) => {
-        reject(new Error(err?.message || 'Google popup closed or blocked.'));
+        reject(
+          new Error(
+            formatGoogleOAuthError(err, 'Google popup closed or blocked.')
+          )
+        );
       },
     });
 

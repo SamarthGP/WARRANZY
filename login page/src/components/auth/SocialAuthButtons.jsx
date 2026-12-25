@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { loginWithGoogle } from '../../services/authApi';
 import {
+  formatGoogleOAuthError,
   getConfiguredGoogleClientId,
   loadGoogleGsiScript,
 } from '../../utils/googleGsi';
@@ -117,7 +118,7 @@ export function SocialAuthButtons({
       .catch((err) => {
         if (!cancelled) {
           setGoogleReady(false);
-          setGoogleError(err.message);
+          setGoogleError(formatGoogleOAuthError(err, err.message));
         }
       });
 
@@ -134,9 +135,19 @@ export function SocialAuthButtons({
       );
       return;
     }
+    const currentOrigin =
+      typeof window !== 'undefined' ? window.location?.origin || '' : '';
+    if (
+      currentOrigin &&
+      currentOrigin !== 'http://localhost:5173' &&
+      !googleReady
+    ) {
+      setGoogleError(formatGoogleOAuthError({ error: 'origin_mismatch' }));
+      return;
+    }
     if (!googleReady) {
       setGoogleError(
-        'Google Sign-In is still loading or blocked by your browser.'
+        `Google Sign-In could not initialize on "${currentOrigin || 'this origin'}". Verify http://localhost:5173 is in Google Cloud Authorized JavaScript origins or disable script blockers.`
       );
     }
   };

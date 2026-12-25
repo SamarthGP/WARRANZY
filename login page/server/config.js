@@ -38,6 +38,17 @@ function parseReminderCustomDates(rawDates) {
   ).sort();
 }
 
+function parseCsvList(rawValue, { lowercase = false } = {}) {
+  return Array.from(
+    new Set(
+      String(rawValue || '')
+        .split(',')
+        .map((s) => (lowercase ? s.trim().toLowerCase() : s.trim()))
+        .filter(Boolean)
+    )
+  );
+}
+
 /**
  * Read runtime configuration from environment variables.
  * Reading dynamically ensures dotenv or test overrides take effect cleanly.
@@ -54,6 +65,9 @@ export function getServerConfig() {
   return {
     port: Number(process.env.PORT || 4000),
     clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
+    devPortalOrigin: process.env.DEV_PORTAL_ORIGIN?.trim() || 'http://localhost:5175',
+    corsOrigins: parseCsvList(process.env.CORS_ORIGINS),
+    devAdminEmails: parseCsvList(process.env.DEV_ADMIN_EMAILS, { lowercase: true }),
     brevoApiKey: process.env.BREVO_API_KEY?.trim() || '',
     brevoSenderEmail: process.env.BREVO_SENDER_EMAIL?.trim() || '',
     brevoSenderName: process.env.BREVO_SENDER_NAME?.trim() || 'Warranzy',
